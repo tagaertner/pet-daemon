@@ -7,9 +7,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class PetController {
 
     private final PetStore store;
+    private final PushoverClient pushover;
 
-    public PetController(PetStore store) {
+    public PetController(PetStore store, PushoverClient pushover) {
         this.store = store;
+        this.pushover = pushover;
     }
 
     @GetMapping("/feed")
@@ -28,4 +30,10 @@ public class PetController {
         // 4. return a message
         return "Crunch, crunch. Hunger: " + fed.hunger();
     }
+
+    @GetMapping("/test-notify")
+public String testNotify() {
+    pushover.send("Pixel", "Hello from Java!", "");
+    return "Sent!";
+}
 }

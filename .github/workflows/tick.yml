@@ -1,0 +1,16 @@
+name: Hourly tick
+
+on:
+  schedule:
+    # triggers every hour, automatically
+    - cron: "0 * * * *"
+    # manula butting for testing
+  workflow_dispatch:
+
+# runs no matter which trigger is fired.
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake Pixel and tick
+        run: curl -fsS --retry 3 --retry-delay 10 --max-time 60 https://pet-daemon-b6xkv.sprites.app/tick > /dev/null

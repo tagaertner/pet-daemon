@@ -78,7 +78,18 @@ public class PetController {
             store.addPoop();
         }
 
-    // 5. return a message showing how Pixel feels
+    // 5. Death: starved, to too much poop
+        if (ticked.hunger() == 100 || store.countPoop() > 5) {
+            Pet dead = new Pet(
+                ticked.name(),
+                ticked.hunger(),
+                false,
+                ticked.bornAt()
+    );
+        store.save(dead);
+        return pet.name() + " died. 😢";
+}
+    // 6. return a message showing how Pixel feels
     String mood;
         if (isAsleep()) {
             mood = "Zzz... dreaming of snacks 😴";

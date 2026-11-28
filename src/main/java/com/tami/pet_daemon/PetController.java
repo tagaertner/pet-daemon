@@ -72,7 +72,13 @@ public class PetController {
         );
         store.save(ticked);
 
-    // 4. return a message showing how Pixel feels
+    // 4. Poop while awake, a 1 in 3 chance each tick
+        int randomPoop = (int) (Math.random() *3);
+        if(!isAsleep() && randomPoop == 0){
+            store.addPoop();
+        }
+
+    // 5. return a message showing how Pixel feels
     String mood;
         if (isAsleep()) {
             mood = "Zzz... dreaming of snacks 😴";

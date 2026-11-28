@@ -6,9 +6,12 @@ import java.time.ZonedDateTime;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@RequestMapping(produces = "text/html;charset=UTF-8")
+
 public class PetController {
 
     private final PetStore store;
@@ -20,6 +23,33 @@ public class PetController {
         int hour = ZonedDateTime.now(ZoneId.of("America/New_York")).getHour();
         return hour >= 22 || hour < 8;
     }
+
+// Builds a phone-friendly page: a big bouncing pet, a message, and buttons
+private String page(String face, String message) {
+    return """
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <style>
+            body { font-family: sans-serif; text-align: center; padding: 40px 20px; background: #fdf6ff; }
+            .pet { font-size: 120px; display: inline-block; animation: bounce 0.5s ease-in-out infinite alternate; }
+            @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-25px); } }
+            .msg { font-size: 28px; margin: 30px 0; }
+            a { display: block; font-size: 24px; padding: 18px; margin: 14px auto; max-width: 300px;
+                background: #7F77DD; color: white; border-radius: 16px; text-decoration: none; }
+          </style>
+        </head>
+        <body>
+          <div class="pet">%s</div>
+          <div class="msg">%s</div>
+          <a href="/feed">🍖 Feed</a>
+          <a href="/clean">🧹 Clean</a>
+        </body>
+        </html>
+        """.formatted(face, message);
+}
 
     public PetController(PetStore store, PushoverClient pushover,
                      @Value("${pet.base-url}") String baseUrl) {
@@ -43,7 +73,7 @@ public class PetController {
         // 3. save it
         store.save(fed);
         // 4. return a message
-        return "Crunch, crunch. Hunger: " + fed.hunger();
+       return page("🐥", "Crunch, crunch! Hunger: " + fed.hunger());
     }
 
     @GetMapping("/tick")
@@ -87,7 +117,7 @@ public class PetController {
     );
         store.save(dead);
         pushover.send(ticked.name(), "Why me??? 😢 Tap to hatch a new egg.", baseUrl + "/hatch");
-        return ticked.name() + " died. 😢";
+        return page("👻", ticked.name() + " died. 😢");
 }
 
     //6. Notify: hungry
@@ -111,14 +141,14 @@ public class PetController {
         } else {
             mood = "I'm full and happy 😊";
         }
-        return mood + " Hunger: " + ticked.hunger();
+        return page("🐥", mood + " Hunger: " + ticked.hunger());
     }
 
     @GetMapping("/clean")
     public String clean() {
         // Delete all the poop files from the disk
         store.cleanPoop();
-        return "Sparkling clean! ✨ Thank you!";
+        return page("✨", "Sparkling clean! Thank you!");
     }
 
     @GetMapping("/hatch")
@@ -127,13 +157,13 @@ public class PetController {
 
         // Don't replace a pet that is still alive
         if (pet.alive()) {
-            return pet.name() + " is still alive! Go feed it instead.";
+            return page("🐥", pet.name() + " is still alive! Go feed it instead.");
         }
 
         // Start fresh: clean up the old mess and hatch a new egg
         store.cleanPoop();
         Pet baby = new Pet("Pixel", 0, true, Instant.now());
         store.save(baby);
-        return "🐣 A new egg hatched! Meet " + baby.name() + ".";
+        return page("🐣", "A new egg hatched! Meet " + baby.name() + ".");
     }
 }

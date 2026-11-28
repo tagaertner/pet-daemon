@@ -10,7 +10,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class PetStore {
 
     private final JsonMapper mapper;
-    private final Path file = Path.of("pet.json");
+    // Save pet.json in the home folder so it's always found, no matter where the app starts
+    private final Path file = Path.of(System.getProperty("user.home"), "pet.json"); 
 
     public PetStore(JsonMapper mapper) {
         this.mapper = mapper;

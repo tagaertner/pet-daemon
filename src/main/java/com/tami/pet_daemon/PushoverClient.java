@@ -28,11 +28,16 @@ public class PushoverClient {
         );
         // POST it to "/1/messages.json", 
         
+        try {
         http.post()
             .uri("/1/messages.json")
             .body(body)
             .retrieve()
             .toBodilessEntity();
+        } catch (Exception e) {
+            System.out.println("Notification failed: " + e.getMessage());
+    
+        }
 
     }
 }

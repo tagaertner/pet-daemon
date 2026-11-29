@@ -85,6 +85,40 @@ public class PetController {
         this.key = key;
     }
 
+    @GetMapping("/renamed")
+    public String renamed(@RequestParam(name = "key", defaultValue = "") String givenKey,
+                        @RequestParam(defaultValue = "Pixel") String name) {
+        // 1. Stop if the key is wrong
+        if (wrongKey(givenKey)){
+            return locked();
+        }
+
+        // 2. Keep the name to 20 characters max, then escape it
+        if (name.length() > 20){
+            name = name.substring(0, 20);
+        }
+        name = HtmlUtils.htmlEscape(name);
+
+        // 3. Load the pet
+         Pet pet = store.load();
+
+        // 4. A dead pet can't be renamed: return a message telling them to hatch a new egg
+        if (!pet.alive()){
+             return page("💀", pet.name() + " died! Do you want to hatch a new egg 🐣");
+        }
+        // 5. Make a new Pet with the new name, copying everything else, and save it
+        Pet rename = new Pet(
+            name,
+            pet.hunger(),
+            pet.alive(),
+            pet.bornAt()
+        );
+        store.save(rename);
+
+        // 6. Return a page saying the new name
+        return page("🐥", pet.name() + " is now called " + name + "! 🎉");
+    }
+
     @GetMapping("/feed")
     public String feed(@RequestParam(name = "key", defaultValue = "") String givenKey) {
         // Stop if the key is wrong

@@ -1,13 +1,10 @@
-name: Hourly tick
+name: Manual tick
 
 on:
-  schedule:
-    # triggers every hour, automatically
-    - cron: "0 * * * *"
-    # manula butting for testing
+  # Manual button for testing and demos.
+  # The hourly tick now runs on a scheduled Fly Machine.
   workflow_dispatch:
 
-# runs no matter which trigger is fired.
 jobs:
   tick:
     runs-on: ubuntu-latest

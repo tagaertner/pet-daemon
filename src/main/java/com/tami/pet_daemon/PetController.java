@@ -7,7 +7,9 @@ import java.time.ZonedDateTime;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.HtmlUtils;
 
 @RestController
 @RequestMapping(produces = "text/html;charset=UTF-8")
@@ -17,11 +19,17 @@ public class PetController {
     private final PetStore store;
     private final PushoverClient pushover;
     private final String baseUrl;
+    private final String key;
 
     // Pixel sleeps from 10 pm to 8 am EST
     private boolean isAsleep(){
         int hour = ZonedDateTime.now(ZoneId.of("America/New_York")).getHour();
         return hour >= 22 || hour < 8;
+    }
+
+    // True if the key in the URL does't match Pixels secrete key
+    private boolean wrongKey(String givenKey){
+        return key.isBlank() || !key.equals(givenKey);
     }
 
 // Builds a phone-friendly page: a big bouncing pet, a message, and buttons
@@ -44,22 +52,27 @@ private String page(String face, String message) {
         <body>
           <div class="pet">%s</div>
           <div class="msg">%s</div>
-          <a href="/feed">🍖 Feed</a>
-          <a href="/clean">🧹 Clean</a>
+          <a href="/feed?key=%s">🍖 Feed</a>
+          <a href="/clean?key=%s">🧹 Clean</a>
         </body>
         </html>
-        """.formatted(face, message);
+        """.formatted(face, message, key, key);
 }
 
     public PetController(PetStore store, PushoverClient pushover,
-                     @Value("${pet.base-url}") String baseUrl) {
+                     @Value("${pet.base-url}") String baseUrl, @Value("${pet.key}") String key) {
         this.store = store;
         this.pushover = pushover;
         this.baseUrl = baseUrl;
+        this.key = key;
     }
 
     @GetMapping("/feed")
-    public String feed() {
+    public String feed(@RequestParam(name = "key", defaultValue = "")String givenKey) {
+        // Stop: if wrong key
+        if (wrongKey(givenKey)){
+            return page("🔒", "Nope. That's not Pixel's key."); 
+        }
         // 1. load the pet
         Pet pet = store.load();
         // 2. make a new Pet with lower hunger (never below 0)
@@ -77,12 +90,17 @@ private String page(String face, String message) {
     }
 
     @GetMapping("/tick")
-    public String tick() {
+    public String tick(@RequestParam(name = "key", defaultValue = "")String givenString) {
+        // Stop: if wrong key
+        if (wrongKey(givenString)){
+            return page("🔒", "Nope. That's not Pixel's key."); 
+        }
+
     Pet pet = store.load();
 
     // 1. if the pet is dead, return a message and stop
         if (!pet.alive()){
-            return "R.I.P 🪦 💔 " + pet.name();
+            return page("🪦", "R.I.P. " + pet.name() + " 💔");
         }
 
     // 2. pick how much hunger to add: 3 if asleep, 10 if awake
@@ -116,18 +134,18 @@ private String page(String face, String message) {
                 ticked.bornAt()
     );
         store.save(dead);
-        pushover.send(ticked.name(), "Why me??? 😢 Tap to hatch a new egg.", baseUrl + "/hatch");
+        pushover.send(ticked.name(), "Why me??? 😢 Tap to hatch a new egg.", baseUrl +  "/hatch?key=" + key);
         return page("👻", ticked.name() + " died. 😢");
 }
 
     //6. Notify: hungry
     if (!isAsleep() && ticked.hunger() >= 70){
-        pushover.send(ticked.name(), "I'm hungry, feed me! 🍽️", baseUrl + "/feed");
+        pushover.send(ticked.name(), "I'm hungry, feed me! 🍽️", baseUrl + "/feed?key=" + key);
     }
 
     // 7. Notify: messy
     if (!isAsleep() && store.countPoop() >= 3) {
-        pushover.send(ticked.name(), "I made a mess... 💩 Tap to clean.", baseUrl + "/clean");
+        pushover.send(ticked.name(), "I made a mess... 💩 Tap to clean.", baseUrl + "/clean?key=" + key);
     }
 
     // 8. return a message showing how Pixel feels
@@ -145,14 +163,22 @@ private String page(String face, String message) {
     }
 
     @GetMapping("/clean")
-    public String clean() {
+    public String clean(@RequestParam(name = "key", defaultValue = "") String givenKey) {
+        if (wrongKey(givenKey)) {
+        return page("🔒", "Nope. That's not Pixel's key.");
+        }
         // Delete all the poop files from the disk
         store.cleanPoop();
         return page("✨", "Sparkling clean! Thank you!");
     }
 
     @GetMapping("/hatch")
-    public String hatch() {
+    public String hatch(@RequestParam(name = "key", defaultValue = "") String givenKey,
+                    @RequestParam(defaultValue = "Pixel") String name) {
+        // Stop: if wrong key
+        if (wrongKey(givenKey)){
+            return page("🔒", "Nope. That's not Pixel's key."); 
+        }
         Pet pet = store.load();
 
         // Don't replace a pet that is still alive
@@ -162,7 +188,15 @@ private String page(String face, String message) {
 
         // Start fresh: clean up the old mess and hatch a new egg
         store.cleanPoop();
-        Pet baby = new Pet("Pixel", 0, true, Instant.now());
+        
+        /// Keep the name to 20 characters max; cut off anything longer
+        if (name.length() > 20){
+            name = name.substring(0, 20);
+        }
+        // Turn HTML characters like < and > into plain text so the name can't break the page
+        name = HtmlUtils.htmlEscape(name);
+
+        Pet baby = new Pet(name, 0, true, Instant.now());
         store.save(baby);
         return page("🐣", "A new egg hatched! Meet " + baby.name() + ".");
     }

@@ -32,12 +32,13 @@ Your phone → tap the link → /feed, /clean, or /hatch → Pixel reacts
 
 Every endpoint needs the secret key: `?key=<PET_KEY>`.
 
-| Endpoint                        | What it does                                                                          |
-| ------------------------------- | ------------------------------------------------------------------------------------- |
-| `GET /tick?key=...`             | One hour passes. Called by GitHub Actions.                                            |
-| `GET /feed?key=...`             | Lowers hunger by 30                                                                   |
-| `GET /clean?key=...`            | Deletes all poop files                                                                |
-| `GET /hatch?key=...&name=Mochi` | Hatches a new egg, only if the pet is dead. `name` is optional and defaults to Pixel. |
+| Endpoint                         | What it does                                                                          |
+| -------------------------------- | ------------------------------------------------------------------------------------- |
+| `GET /tick?key=...`              | One hour passes. Called by GitHub Actions.                                            |
+| `GET /feed?key=...`              | Lowers hunger by 30                                                                   |
+| `GET /clean?key=...`             | Deletes all poop files                                                                |
+| `GET /hatch?key=...&name=Mochi`  | Hatches a new egg, only if the pet is dead. `name` is optional and defaults to Pixel. |
+| `GET /rename?key=...&name=Mochi` | Gives a living pet a new name. Hunger and birthday stay the same.                     |
 
 Every endpoint returns a small phone-friendly page with a bouncing pet.
 

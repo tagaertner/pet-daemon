@@ -70,7 +70,7 @@ public class PetController {
             </head>
             <body style="font-family: sans-serif; text-align: center; padding: 40px 20px;">
               <div style="font-size: 120px;">🔒</div>
-              <div style="font-size: 28px;">Nope. That's not Pixel's key.</div>
+              <div style="font-size: 28px;">Nope. Wrong key. 🔒</div>
             </body>
             </html>
             """;

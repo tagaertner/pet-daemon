@@ -121,19 +121,28 @@ public class PetController {
     }
 
     @GetMapping("/")
-public String home(@RequestParam(name = "key", defaultValue = "") String givenKey) {
-    // Stop if the key is wrong
-    if (wrongKey(givenKey)) {
-        return locked();
-    }
-    // Just show Pixel. Looking never changes anything.
-    Pet pet = store.load();
-    if (!pet.alive()) {
-        return page("🪦", "R.I.P. " + pet.name() + " 💔");
-    }
-    // Show one 💩 for each poop file on the disk
-    String poop = "💩".repeat(store.countPoop());
-    return page("🐥", pet.name() + " is waiting for you. Hunger: " + pet.hunger() + " " + poop);
+    public String home(@RequestParam(name = "key", defaultValue = "") String givenKey) {
+        // Stop if the key is wrong
+        if (wrongKey(givenKey)) {
+            return locked();
+        }
+        // Just show Pixel. Looking never changes anything.
+        Pet pet = store.load();
+        if (!pet.alive()) {
+            return page("🪦", "R.I.P. " + pet.name() + " 💔");
+        }
+        
+    // Tell the owner what Pixel needs most right now
+        int poops = store.countPoop();
+        String message;
+        if (poops >= 3) {
+            message = "I made a mess! " + "💩".repeat(poops) + " Please clean me.";
+        } else if (pet.hunger() >= 70) {
+            message = "I'm STARVING! Please feed me. Hunger: " + pet.hunger();
+        } else {
+            message = pet.name() + " is waiting for you. Hunger: " + pet.hunger() + " " + "💩".repeat(poops);
+        }
+        return page("🐥", message);   
 }
 
     @GetMapping("/feed")
@@ -193,6 +202,8 @@ public String home(@RequestParam(name = "key", defaultValue = "") String givenKe
         if (!isAsleep() && randomPoop == 0) {
             store.addPoop();
         }
+
+      
 
         // 5. Death: starved, or too much poop
         if (ticked.hunger() == 100 || store.countPoop() > 5) {

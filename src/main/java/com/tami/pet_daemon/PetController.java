@@ -85,6 +85,7 @@ public class PetController {
         this.key = key;
     }
 
+
     @GetMapping("/rename")
     public String rename(@RequestParam(name = "key", defaultValue = "") String givenKey,
                         @RequestParam(defaultValue = "Pixel") String name) {
@@ -118,6 +119,22 @@ public class PetController {
         // 6. Return a page saying the new name
         return page("🐥", pet.name() + " is now called " + name + "! 🎉");
     }
+
+    @GetMapping("/")
+public String home(@RequestParam(name = "key", defaultValue = "") String givenKey) {
+    // Stop if the key is wrong
+    if (wrongKey(givenKey)) {
+        return locked();
+    }
+    // Just show Pixel. Looking never changes anything.
+    Pet pet = store.load();
+    if (!pet.alive()) {
+        return page("🪦", "R.I.P. " + pet.name() + " 💔");
+    }
+    // Show one 💩 for each poop file on the disk
+    String poop = "💩".repeat(store.countPoop());
+    return page("🐥", pet.name() + " is waiting for you. Hunger: " + pet.hunger() + " " + poop);
+}
 
     @GetMapping("/feed")
     public String feed(@RequestParam(name = "key", defaultValue = "") String givenKey) {
@@ -192,12 +209,12 @@ public class PetController {
 
         // 6. Notify: hungry
         if (!isAsleep() && ticked.hunger() >= 70) {
-            pushover.send(ticked.name(), "I'm hungry, feed me! 🍽️", baseUrl + "/feed?key=" + key);
+            pushover.send(ticked.name(), "I'm hungry, feed me! 🍽️", baseUrl + "/?key=" + key);
         }
 
         // 7. Notify: messy
         if (!isAsleep() && store.countPoop() >= 3) {
-            pushover.send(ticked.name(), "I made a mess... 💩 Tap to clean.", baseUrl + "/clean?key=" + key);
+            pushover.send(ticked.name(), "I made a mess... 💩 Tap to clean.", baseUrl + "/?key=" + key);
         }
 
         // 8. return a message showing how Pixel feels

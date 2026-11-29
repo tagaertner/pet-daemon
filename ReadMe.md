@@ -30,14 +30,26 @@ Your phone → tap the link → /feed, /clean, or /hatch → Pixel reacts
 
 ## Endpoints
 
-| Endpoint     | What it does                               |
-| ------------ | ------------------------------------------ |
-| `GET /tick`  | One hour passes. Called by GitHub Actions. |
-| `GET /feed`  | Lowers hunger by 30                        |
-| `GET /clean` | Deletes all poop files                     |
-| `GET /hatch` | Hatches a new egg, only if Pixel is dead   |
+Every endpoint needs the secret key: `?key=<PET_KEY>`.
 
-Every endpoint returns a small phone-friendly page with a bouncing Pixel.
+| Endpoint                        | What it does                                                                          |
+| ------------------------------- | ------------------------------------------------------------------------------------- |
+| `GET /tick?key=...`             | One hour passes. Called by GitHub Actions.                                            |
+| `GET /feed?key=...`             | Lowers hunger by 30                                                                   |
+| `GET /clean?key=...`            | Deletes all poop files                                                                |
+| `GET /hatch?key=...&name=Mochi` | Hatches a new egg, only if the pet is dead. `name` is optional and defaults to Pixel. |
+
+Every endpoint returns a small phone-friendly page with a bouncing pet.
+
+## Security
+
+The Sprite URL is public, so every endpoint checks a secret key before doing anything.
+
+- **Without the key**, the app returns a locked page with no buttons, so the key is never shown to strangers.
+- **GitHub Actions** sends the key from a repository secret, so it never appears in the code or the logs.
+- **Notification links** have the key built in, so tapping a notification just works.
+- **Pet names** come from the URL, so they are cut to 20 characters and HTML-escaped before they are shown on the page.
+- **The Pushover API token** is stored in the Fly.io connector, not in the code and not on the Sprite.
 
 ## Tech stack
 
@@ -63,7 +75,7 @@ pet-daemon/
 │       │   ├── PetController.java          # The endpoints and the pet's rules
 │       │   └── PushoverClient.java         # Sends notifications through the connector
 │       └── resources/
-│           └── application.properties      # Connector URL, user key, Sprite URL
+│           └── application.properties      # Connector URL, user key, secret key, Sprite URL
 ├── build.gradle
 ├── LICENSE
 └── README.md
@@ -80,11 +92,20 @@ On the Sprite, Pixel's state lives in the home folder, outside the repo:
 
 ## Run it locally
 
+Make a secret key and save it in a `.env` file (this file is in `.gitignore`):
+
 ```bash
+echo "PET_KEY=$(openssl rand -hex 16)" >> .env
+```
+
+Load it and start the app:
+
+```bash
+export $(cat .env | xargs)
 ./gradlew bootRun
 ```
 
-Then open `http://localhost:8080/feed`. Notifications only work on the Sprite, because the connector gateway only accepts requests from an authorized Sprite. Locally, the app logs `Notification failed` and keeps going.
+Then open `http://localhost:8080/feed?key=<PET_KEY>`. Notifications only work on the Sprite, because the connector gateway only accepts requests from an authorized Sprite. Locally, the app logs `Notification failed` and keeps going.
 
 ## Deploy to a Sprite
 
@@ -95,6 +116,7 @@ Then open `http://localhost:8080/feed`. Notifications only work on the Sprite, b
 pushover.gateway-url=https://api.sprites.dev/v1/gateway/pushover/<connection_id>
 pushover.user-key=${PUSHOVER_USER_KEY:}
 pet.base-url=https://<your-sprite>.sprites.app
+pet.key=${PET_KEY:}
 ```
 
 3. On the Sprite, clone the repo and build the jar:
@@ -110,12 +132,21 @@ cd pet-daemon
 ```bash
 sprite-env services create pet \
   --cmd <java.home>/bin/java \
-  --args "-jar,/home/sprite/pet-daemon/build/libs/pet-daemon-0.0.1-SNAPSHOT.jar,--pushover.user-key=<your_user_key>" \
+  --args "-jar,/home/sprite/pet-daemon/build/libs/pet-daemon-0.0.1-SNAPSHOT.jar,--pushover.user-key=<your_user_key>,--pet.key=<your_pet_key>" \
   --http-port 8080
 ```
 
+Replace both placeholders with your real values. If the placeholder text is left in, it becomes the key.
+
 5. Make the URL public: `sprite url update --auth public -s <your-sprite>`
-6. Update the URL in `.github/workflows/tick.yml` so the hourly tick reaches your Sprite.
+6. In GitHub, go to Settings, then Secrets and variables, then Actions, and add a secret named `PET_KEY` with the same key.
+7. Update the URL in `.github/workflows/tick.yml` so the hourly tick reaches your Sprite:
+
+```yaml
+run: curl -fsS --retry 3 --retry-delay 10 --max-time 60 "https://<your-sprite>.sprites.app/tick?key=${{ secrets.PET_KEY }}" > /dev/null
+```
+
+8. Test it: run the workflow by hand from the Actions tab, then check that hunger went up with `cat ~/pet.json` on the Sprite. A green check alone is not proof, because the locked page also returns a success code.
 
 ## License
 

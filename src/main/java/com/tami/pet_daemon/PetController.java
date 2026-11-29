@@ -85,8 +85,8 @@ public class PetController {
         this.key = key;
     }
 
-    @GetMapping("/renamed")
-    public String renamed(@RequestParam(name = "key", defaultValue = "") String givenKey,
+    @GetMapping("/rename")
+    public String rename(@RequestParam(name = "key", defaultValue = "") String givenKey,
                         @RequestParam(defaultValue = "Pixel") String name) {
         // 1. Stop if the key is wrong
         if (wrongKey(givenKey)){

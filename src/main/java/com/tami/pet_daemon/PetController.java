@@ -13,7 +13,6 @@ import org.springframework.web.util.HtmlUtils;
 
 @RestController
 @RequestMapping(produces = "text/html;charset=UTF-8")
-
 public class PetController {
 
     private final PetStore store;
@@ -21,46 +20,65 @@ public class PetController {
     private final String baseUrl;
     private final String key;
 
-    // Pixel sleeps from 10 pm to 8 am EST
-    private boolean isAsleep(){
+    // Pixel sleeps from 10 pm to 8 am Eastern
+    private boolean isAsleep() {
         int hour = ZonedDateTime.now(ZoneId.of("America/New_York")).getHour();
         return hour >= 22 || hour < 8;
     }
 
-    // True if the key in the URL does't match Pixels secrete key
-    private boolean wrongKey(String givenKey){
+    // True if the key in the URL doesn't match Pixel's secret key
+    private boolean wrongKey(String givenKey) {
         return key.isBlank() || !key.equals(givenKey);
     }
 
-// Builds a phone-friendly page: a big bouncing pet, a message, and buttons
-private String page(String face, String message) {
-    return """
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="UTF-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1">
-          <style>
-            body { font-family: sans-serif; text-align: center; padding: 40px 20px; background: #fdf6ff; }
-            .pet { font-size: 120px; display: inline-block; animation: bounce 0.5s ease-in-out infinite alternate; }
-            @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-25px); } }
-            .msg { font-size: 28px; margin: 30px 0; }
-            a { display: block; font-size: 24px; padding: 18px; margin: 14px auto; max-width: 300px;
-                background: #7F77DD; color: white; border-radius: 16px; text-decoration: none; }
-          </style>
-        </head>
-        <body>
-          <div class="pet">%s</div>
-          <div class="msg">%s</div>
-          <a href="/feed?key=%s">🍖 Feed</a>
-          <a href="/clean?key=%s">🧹 Clean</a>
-        </body>
-        </html>
-        """.formatted(face, message, key, key);
-}
+    // Builds a phone-friendly page: a big bouncing pet, a message, and buttons
+    // Only used AFTER the key check passes, because the buttons contain the key
+    private String page(String face, String message) {
+        return """
+            <!DOCTYPE html>
+            <html>
+            <head>
+              <meta charset="UTF-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1">
+              <style>
+                body { font-family: sans-serif; text-align: center; padding: 40px 20px; background: #fdf6ff; }
+                .pet { font-size: 120px; display: inline-block; animation: bounce 0.5s ease-in-out infinite alternate; }
+                @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-25px); } }
+                .msg { font-size: 28px; margin: 30px 0; }
+                a { display: block; font-size: 24px; padding: 18px; margin: 14px auto; max-width: 300px;
+                    background: #7F77DD; color: white; border-radius: 16px; text-decoration: none; }
+              </style>
+            </head>
+            <body>
+              <div class="pet">%s</div>
+              <div class="msg">%s</div>
+              <a href="/feed?key=%s">🍖 Feed</a>
+              <a href="/clean?key=%s">🧹 Clean</a>
+            </body>
+            </html>
+            """.formatted(face, message, key, key);
+    }
+
+    // The page strangers see: no buttons, so the secret key never appears
+    private String locked() {
+        return """
+            <!DOCTYPE html>
+            <html>
+            <head>
+              <meta charset="UTF-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1">
+            </head>
+            <body style="font-family: sans-serif; text-align: center; padding: 40px 20px;">
+              <div style="font-size: 120px;">🔒</div>
+              <div style="font-size: 28px;">Nope. That's not Pixel's key.</div>
+            </body>
+            </html>
+            """;
+    }
 
     public PetController(PetStore store, PushoverClient pushover,
-                     @Value("${pet.base-url}") String baseUrl, @Value("${pet.key}") String key) {
+                         @Value("${pet.base-url}") String baseUrl,
+                         @Value("${pet.key}") String key) {
         this.store = store;
         this.pushover = pushover;
         this.baseUrl = baseUrl;
@@ -68,88 +86,88 @@ private String page(String face, String message) {
     }
 
     @GetMapping("/feed")
-    public String feed(@RequestParam(name = "key", defaultValue = "")String givenKey) {
-        // Stop: if wrong key
-        if (wrongKey(givenKey)){
-            return page("🔒", "Nope. That's not Pixel's key."); 
+    public String feed(@RequestParam(name = "key", defaultValue = "") String givenKey) {
+        // Stop if the key is wrong
+        if (wrongKey(givenKey)) {
+            return locked();
         }
         // 1. load the pet
         Pet pet = store.load();
         // 2. make a new Pet with lower hunger (never below 0)
         Pet fed = new Pet(
-            pet.name(), 
-            Math.max(0,pet.hunger()- 30),
+            pet.name(),
+            Math.max(0, pet.hunger() - 30),
             pet.alive(),
             pet.bornAt()
         );
-
         // 3. save it
         store.save(fed);
         // 4. return a message
-       return page("🐥", "Crunch, crunch! Hunger: " + fed.hunger());
+        return page("🐥", "Crunch, crunch! Hunger: " + fed.hunger());
     }
 
     @GetMapping("/tick")
-    public String tick(@RequestParam(name = "key", defaultValue = "")String givenString) {
-        // Stop: if wrong key
-        if (wrongKey(givenString)){
-            return page("🔒", "Nope. That's not Pixel's key."); 
+    public String tick(@RequestParam(name = "key", defaultValue = "") String givenKey) {
+        // Stop if the key is wrong
+        if (wrongKey(givenKey)) {
+            return locked();
         }
 
-    Pet pet = store.load();
+        Pet pet = store.load();
 
-    // 1. if the pet is dead, return a message and stop
-        if (!pet.alive()){
+        // 1. if the pet is dead, return a message and stop
+        if (!pet.alive()) {
             return page("🪦", "R.I.P. " + pet.name() + " 💔");
         }
 
-    // 2. pick how much hunger to add: 3 if asleep, 10 if awake
+        // 2. pick how much hunger to add: 3 if asleep, 10 if awake
         int amount;
-        if(isAsleep()){
+        if (isAsleep()) {
             amount = 3;
-        }else{
+        } else {
             amount = 10;
         }
-    // 3. make a new Pet with the higher hunger (never above 100), save it
+
+        // 3. make a new Pet with the higher hunger (never above 100), save it
         Pet ticked = new Pet(
-            pet.name(), 
-            Math.min(100,pet.hunger()+ amount),
+            pet.name(),
+            Math.min(100, pet.hunger() + amount),
             pet.alive(),
             pet.bornAt()
         );
         store.save(ticked);
 
-    // 4. Poop while awake, a 1 in 3 chance each tick
-        int randomPoop = (int) (Math.random() *3);
-        if(!isAsleep() && randomPoop == 0){
+        // 4. Poop while awake, a 1 in 3 chance each tick
+        int randomPoop = (int) (Math.random() * 3);
+        if (!isAsleep() && randomPoop == 0) {
             store.addPoop();
         }
 
-    // 5. Death: starved, to too much poop
+        // 5. Death: starved, or too much poop
         if (ticked.hunger() == 100 || store.countPoop() > 5) {
             Pet dead = new Pet(
                 ticked.name(),
                 ticked.hunger(),
                 false,
                 ticked.bornAt()
-    );
-        store.save(dead);
-        pushover.send(ticked.name(), "Why me??? 😢 Tap to hatch a new egg.", baseUrl +  "/hatch?key=" + key);
-        return page("👻", ticked.name() + " died. 😢");
-}
+            );
+            store.save(dead);
+            pushover.send(ticked.name(), "Why me??? 😢 Tap to hatch a new egg.", baseUrl + "/hatch?key=" + key);
+            return page("👻", ticked.name() + " died. 😢");
+        }
 
-    //6. Notify: hungry
-    if (!isAsleep() && ticked.hunger() >= 70){
-        pushover.send(ticked.name(), "I'm hungry, feed me! 🍽️", baseUrl + "/feed?key=" + key);
-    }
+        // 6. Notify: hungry
+        if (!isAsleep() && ticked.hunger() >= 70) {
+            pushover.send(ticked.name(), "I'm hungry, feed me! 🍽️", baseUrl + "/feed?key=" + key);
+        }
 
-    // 7. Notify: messy
-    if (!isAsleep() && store.countPoop() >= 3) {
-        pushover.send(ticked.name(), "I made a mess... 💩 Tap to clean.", baseUrl + "/clean?key=" + key);
-    }
+        // 7. Notify: messy
+        if (!isAsleep() && store.countPoop() >= 3) {
+            pushover.send(ticked.name(), "I made a mess... 💩 Tap to clean.", baseUrl + "/clean?key=" + key);
+        }
 
-    // 8. return a message showing how Pixel feels
-    String mood;
+        // 8. return a message showing how Pixel feels
+        String mood;
         if (isAsleep()) {
             mood = "Zzz... dreaming of snacks 😴";
         } else if (ticked.hunger() >= 70) {
@@ -164,8 +182,9 @@ private String page(String face, String message) {
 
     @GetMapping("/clean")
     public String clean(@RequestParam(name = "key", defaultValue = "") String givenKey) {
+        // Stop if the key is wrong
         if (wrongKey(givenKey)) {
-        return page("🔒", "Nope. That's not Pixel's key.");
+            return locked();
         }
         // Delete all the poop files from the disk
         store.cleanPoop();
@@ -174,10 +193,10 @@ private String page(String face, String message) {
 
     @GetMapping("/hatch")
     public String hatch(@RequestParam(name = "key", defaultValue = "") String givenKey,
-                    @RequestParam(defaultValue = "Pixel") String name) {
-        // Stop: if wrong key
-        if (wrongKey(givenKey)){
-            return page("🔒", "Nope. That's not Pixel's key."); 
+                        @RequestParam(defaultValue = "Pixel") String name) {
+        // Stop if the key is wrong
+        if (wrongKey(givenKey)) {
+            return locked();
         }
         Pet pet = store.load();
 
@@ -188,9 +207,9 @@ private String page(String face, String message) {
 
         // Start fresh: clean up the old mess and hatch a new egg
         store.cleanPoop();
-        
-        /// Keep the name to 20 characters max; cut off anything longer
-        if (name.length() > 20){
+
+        // Keep the name to 20 characters max; cut off anything longer
+        if (name.length() > 20) {
             name = name.substring(0, 20);
         }
         // Turn HTML characters like < and > into plain text so the name can't break the page

@@ -4,9 +4,9 @@ A tiny virtual pet that lives on a [Fly.io Sprite](https://fly.io/sprites), insp
 
 Built for the Fly.io Hacksgiving hackathon, November 2026.
 
-## Demo
+## Demo 🐣
 
-🐣 [Watch the demo video](https://github.com/user-attachments/assets/87edef5a-80e8-4c4e-9142-563493b887bf)
+https://github.com/user-attachments/assets/87edef5a-80e8-4c4e-9142-563493b887bf
 
 
 

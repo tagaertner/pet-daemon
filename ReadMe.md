@@ -6,7 +6,10 @@ Built for the Fly.io Hacksgiving hackathon, November 2026.
 
 ## Demo
 
-▶️ [Watch the demo video](https://drive.google.com/file/d/1rxv8o5B-IOjkdTmLY0Q7riYqTpxt0UCR/view?usp=sharing)
+▶️ 🐣 [Watch the demo video]
+https://github.com/user-attachments/assets/87edef5a-80e8-4c4e-9142-563493b887bf
+
+
 
 ## How it works
 

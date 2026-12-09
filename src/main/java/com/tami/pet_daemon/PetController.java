@@ -60,12 +60,7 @@ public class PetController {
              return pages.page("💀", pet.name() + " died! Do you want to hatch a new egg 🐣");
         }
         // 5. Make a new Pet with the new name, copying everything else, and save it
-        Pet rename = new Pet(
-            name,
-            pet.hunger(),
-            pet.alive(),
-            pet.bornAt()
-        );
+        Pet rename = pet.withName(name);
         store.save(rename);
 
         // 6. Return a page saying the new name
@@ -84,7 +79,7 @@ public class PetController {
             return pages.page("🪦", "R.I.P. " + pet.name() + " 💔");
         }
         
-    // Tell the owner what Pixel needs most right now
+        // Tell the owner what Pixel needs most right now
         int poops = store.countPoop();
         String message;
         if (poops >= 3) {
@@ -95,7 +90,7 @@ public class PetController {
             message = pet.name() + " is waiting for you. Hunger: " + pet.hunger() + " " + "💩".repeat(poops);
         }
         return pages.page("🐥", message);   
-}
+    }
 
     @GetMapping("/feed")
     public String feed(@RequestParam(name = "key", defaultValue = "") String givenKey) {
@@ -106,12 +101,7 @@ public class PetController {
         // 1. load the pet
         Pet pet = store.load();
         // 2. make a new Pet with lower hunger (never below 0)
-        Pet fed = new Pet(
-            pet.name(),
-            Math.max(0, pet.hunger() - 30),
-            pet.alive(),
-            pet.bornAt()
-        );
+        Pet fed = pet.withHunger(Math.max(0, pet.hunger() - 30));
         // 3. save it
         store.save(fed);
         // 4. return a message
@@ -141,12 +131,7 @@ public class PetController {
         }
 
         // 3. make a new Pet with the higher hunger (never above 100), save it
-        Pet ticked = new Pet(
-            pet.name(),
-            Math.min(100, pet.hunger() + amount),
-            pet.alive(),
-            pet.bornAt()
-        );
+        Pet ticked = pet.withHunger(Math.min(100, pet.hunger() + amount));
         store.save(ticked);
 
         // 4. Poop while awake, a 1 in 3 chance each tick
@@ -157,12 +142,7 @@ public class PetController {
 
         // 5. Death: starved, or too much poop
         if (ticked.hunger() == 100 || store.countPoop() > 5) {
-            Pet dead = new Pet(
-                ticked.name(),
-                ticked.hunger(),
-                false,
-                ticked.bornAt()
-            );
+            Pet dead = ticked.withAlive(false);
             store.save(dead);
             pushover.send(ticked.name(), "Why me??? 😢 Tap to hatch a new egg.", baseUrl + "/hatch?key=" + key);
             return pages.page("👻", ticked.name() + " died. 😢");
@@ -220,7 +200,7 @@ public class PetController {
         // Start fresh: clean up the old mess and hatch a new egg
         store.cleanPoop();
 
-        // Keep the name to 20 characters max; cut off anything longer
+        // Clean the name: trim spaces, max 20 characters, safe for HTML
         name = PetName.clean(name);
 
         Pet baby = new Pet(name, 0, true, Instant.now());

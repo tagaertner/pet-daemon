@@ -9,7 +9,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.util.HtmlUtils;
 
 @RestController
 @RequestMapping(produces = "text/html;charset=UTF-8")
@@ -95,10 +94,7 @@ public class PetController {
         }
 
         // 2. Keep the name to 20 characters max, then escape it
-        if (name.length() > 20){
-            name = name.substring(0, 20);
-        }
-        name = HtmlUtils.htmlEscape(name);
+        name = PetName.clean(name);
 
         // 3. Load the pet
          Pet pet = store.load();
@@ -203,8 +199,6 @@ public class PetController {
             store.addPoop();
         }
 
-      
-
         // 5. Death: starved, or too much poop
         if (ticked.hunger() == 100 || store.countPoop() > 5) {
             Pet dead = new Pet(
@@ -271,11 +265,7 @@ public class PetController {
         store.cleanPoop();
 
         // Keep the name to 20 characters max; cut off anything longer
-        if (name.length() > 20) {
-            name = name.substring(0, 20);
-        }
-        // Turn HTML characters like < and > into plain text so the name can't break the page
-        name = HtmlUtils.htmlEscape(name);
+        name = PetName.clean(name);
 
         Pet baby = new Pet(name, 0, true, Instant.now());
         store.save(baby);

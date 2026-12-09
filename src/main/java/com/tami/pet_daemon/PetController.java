@@ -18,6 +18,7 @@ public class PetController {
     private final PushoverClient pushover;
     private final String baseUrl;
     private final String key;
+    private final PetPages pages;
 
     // Pixel sleeps from 10 pm to 8 am Eastern
     private boolean isAsleep() {
@@ -30,67 +31,22 @@ public class PetController {
         return key.isBlank() || !key.equals(givenKey);
     }
 
-    // Builds a phone-friendly page: a big bouncing pet, a message, and buttons
-    // Only used AFTER the key check passes, because the buttons contain the key
-    private String page(String face, String message) {
-        return """
-            <!DOCTYPE html>
-            <html>
-            <head>
-              <meta charset="UTF-8">
-              <meta name="viewport" content="width=device-width, initial-scale=1">
-              <style>
-                body { font-family: sans-serif; text-align: center; padding: 40px 20px; background: #fdf6ff; }
-                .pet { font-size: 120px; display: inline-block; animation: bounce 0.5s ease-in-out infinite alternate; }
-                @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-25px); } }
-                .msg { font-size: 28px; margin: 30px 0; }
-                a { display: block; font-size: 24px; padding: 18px; margin: 14px auto; max-width: 300px;
-                    background: #7F77DD; color: white; border-radius: 16px; text-decoration: none; }
-              </style>
-            </head>
-            <body>
-              <div class="pet">%s</div>
-              <div class="msg">%s</div>
-              <a href="/feed?key=%s">🍖 Feed</a>
-              <a href="/clean?key=%s">🧹 Clean</a>
-            </body>
-            </html>
-            """.formatted(face, message, key, key);
-    }
-
-    // The page strangers see: no buttons, so the secret key never appears
-    private String locked() {
-        return """
-            <!DOCTYPE html>
-            <html>
-            <head>
-              <meta charset="UTF-8">
-              <meta name="viewport" content="width=device-width, initial-scale=1">
-            </head>
-            <body style="font-family: sans-serif; text-align: center; padding: 40px 20px;">
-              <div style="font-size: 120px;">🔒</div>
-              <div style="font-size: 28px;">Nope. Wrong key. 🔒</div>
-            </body>
-            </html>
-            """;
-    }
-
-    public PetController(PetStore store, PushoverClient pushover,
+    public PetController(PetStore store, PetPages pages, PushoverClient pushover,
                          @Value("${pet.base-url}") String baseUrl,
                          @Value("${pet.key}") String key) {
         this.store = store;
         this.pushover = pushover;
         this.baseUrl = baseUrl;
         this.key = key;
+        this.pages = pages;
     }
-
 
     @GetMapping("/rename")
     public String rename(@RequestParam(name = "key", defaultValue = "") String givenKey,
                         @RequestParam(defaultValue = "Pixel") String name) {
         // 1. Stop if the key is wrong
         if (wrongKey(givenKey)){
-            return locked();
+            return pages.locked();
         }
 
         // 2. Keep the name to 20 characters max, then escape it
@@ -101,7 +57,7 @@ public class PetController {
 
         // 4. A dead pet can't be renamed: return a message telling them to hatch a new egg
         if (!pet.alive()){
-             return page("💀", pet.name() + " died! Do you want to hatch a new egg 🐣");
+             return pages.page("💀", pet.name() + " died! Do you want to hatch a new egg 🐣");
         }
         // 5. Make a new Pet with the new name, copying everything else, and save it
         Pet rename = new Pet(
@@ -113,19 +69,19 @@ public class PetController {
         store.save(rename);
 
         // 6. Return a page saying the new name
-        return page("🐥", pet.name() + " is now called " + name + "! 🎉");
+        return pages.page("🐥", pet.name() + " is now called " + name + "! 🎉");
     }
 
     @GetMapping("/")
     public String home(@RequestParam(name = "key", defaultValue = "") String givenKey) {
         // Stop if the key is wrong
         if (wrongKey(givenKey)) {
-            return locked();
+            return pages.locked();
         }
         // Just show Pixel. Looking never changes anything.
         Pet pet = store.load();
         if (!pet.alive()) {
-            return page("🪦", "R.I.P. " + pet.name() + " 💔");
+            return pages.page("🪦", "R.I.P. " + pet.name() + " 💔");
         }
         
     // Tell the owner what Pixel needs most right now
@@ -138,14 +94,14 @@ public class PetController {
         } else {
             message = pet.name() + " is waiting for you. Hunger: " + pet.hunger() + " " + "💩".repeat(poops);
         }
-        return page("🐥", message);   
+        return pages.page("🐥", message);   
 }
 
     @GetMapping("/feed")
     public String feed(@RequestParam(name = "key", defaultValue = "") String givenKey) {
         // Stop if the key is wrong
         if (wrongKey(givenKey)) {
-            return locked();
+            return pages.locked();
         }
         // 1. load the pet
         Pet pet = store.load();
@@ -159,21 +115,21 @@ public class PetController {
         // 3. save it
         store.save(fed);
         // 4. return a message
-        return page("🐥", "Crunch, crunch! Hunger: " + fed.hunger());
+        return pages.page("🐥", "Crunch, crunch! Hunger: " + fed.hunger());
     }
 
     @GetMapping("/tick")
     public String tick(@RequestParam(name = "key", defaultValue = "") String givenKey) {
         // Stop if the key is wrong
         if (wrongKey(givenKey)) {
-            return locked();
+            return pages.locked();
         }
 
         Pet pet = store.load();
 
         // 1. if the pet is dead, return a message and stop
         if (!pet.alive()) {
-            return page("🪦", "R.I.P. " + pet.name() + " 💔");
+            return pages.page("🪦", "R.I.P. " + pet.name() + " 💔");
         }
 
         // 2. pick how much hunger to add: 3 if asleep, 10 if awake
@@ -209,7 +165,7 @@ public class PetController {
             );
             store.save(dead);
             pushover.send(ticked.name(), "Why me??? 😢 Tap to hatch a new egg.", baseUrl + "/hatch?key=" + key);
-            return page("👻", ticked.name() + " died. 😢");
+            return pages.page("👻", ticked.name() + " died. 😢");
         }
 
         // 6. Notify: hungry
@@ -233,18 +189,18 @@ public class PetController {
         } else {
             mood = "I'm full and happy 😊";
         }
-        return page("🐥", mood + " Hunger: " + ticked.hunger());
+        return pages.page("🐥", mood + " Hunger: " + ticked.hunger());
     }
 
     @GetMapping("/clean")
     public String clean(@RequestParam(name = "key", defaultValue = "") String givenKey) {
         // Stop if the key is wrong
         if (wrongKey(givenKey)) {
-            return locked();
+            return pages.locked();
         }
         // Delete all the poop files from the disk
         store.cleanPoop();
-        return page("✨", "Sparkling clean! Thank you!");
+        return pages.page("✨", "Sparkling clean! Thank you!");
     }
 
     @GetMapping("/hatch")
@@ -252,13 +208,13 @@ public class PetController {
                         @RequestParam(defaultValue = "Pixel") String name) {
         // Stop if the key is wrong
         if (wrongKey(givenKey)) {
-            return locked();
+            return pages.locked();
         }
         Pet pet = store.load();
 
         // Don't replace a pet that is still alive
         if (pet.alive()) {
-            return page("🐥", pet.name() + " is still alive! Go feed it instead.");
+            return pages.page("🐥", pet.name() + " is still alive! Go feed it instead.");
         }
 
         // Start fresh: clean up the old mess and hatch a new egg
@@ -269,6 +225,6 @@ public class PetController {
 
         Pet baby = new Pet(name, 0, true, Instant.now());
         store.save(baby);
-        return page("🐣", "A new egg hatched! Meet " + baby.name() + ".");
+        return pages.page("🐣", "A new egg hatched! Meet " + baby.name() + ".");
     }
 }

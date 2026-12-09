@@ -20,6 +20,16 @@ public class PetController {
     private final String key;
     private final PetPages pages;
 
+    // Pet rules constant that do not change
+    private static final int FEED_AMOUNT = 30;        // hunger removed per feeding
+    private static final int AWAKE_HUNGER = 10;       // hunger added per tick while awake
+    private static final int ASLEEP_HUNGER = 3;       // hunger added per tick while asleep
+    private static final int MAX_HUNGER = 100;        // starving: the pet dies here
+    private static final int HUNGRY_AT = 70;          // send a "feed me" notification
+    private static final int PECKISH_AT = 40;         // "getting peckish" mood
+    private static final int MESSY_AT = 3;            // send a "clean me" notification
+    private static final int MAX_POOPS = 5;           // more than this and the pet dies
+
     // Pixel sleeps from 10 pm to 8 am Eastern
     private boolean isAsleep() {
         int hour = ZonedDateTime.now(ZoneId.of("America/New_York")).getHour();
@@ -29,6 +39,11 @@ public class PetController {
     // True if the key in the URL doesn't match Pixel's secret key
     private boolean wrongKey(String givenKey) {
         return key.isBlank() || !key.equals(givenKey);
+    }
+
+    // Builds a full link to one of Pixel's pages, with the secret key attached
+    private String link(String path){
+        return baseUrl + path + "?key=" + key;
     }
 
     public PetController(PetStore store, PetPages pages, PushoverClient pushover,
@@ -49,7 +64,7 @@ public class PetController {
             return pages.locked();
         }
 
-        // 2. Keep the name to 20 characters max, then escape it
+        // 2. Clean the name: trim spaces, max 20 characters, safe for HTML
         name = PetName.clean(name);
 
         // 3. Load the pet
@@ -60,8 +75,8 @@ public class PetController {
              return pages.page("💀", pet.name() + " died! Do you want to hatch a new egg 🐣");
         }
         // 5. Make a new Pet with the new name, copying everything else, and save it
-        Pet rename = pet.withName(name);
-        store.save(rename);
+        Pet renamed = pet.withName(name);
+        store.save(renamed);
 
         // 6. Return a page saying the new name
         return pages.page("🐥", pet.name() + " is now called " + name + "! 🎉");
@@ -82,9 +97,9 @@ public class PetController {
         // Tell the owner what Pixel needs most right now
         int poops = store.countPoop();
         String message;
-        if (poops >= 3) {
+        if (poops >= MESSY_AT) {
             message = "I made a mess! " + "💩".repeat(poops) + " Please clean me.";
-        } else if (pet.hunger() >= 70) {
+        } else if (pet.hunger() >= HUNGRY_AT) {
             message = "I'm STARVING! Please feed me. Hunger: " + pet.hunger();
         } else {
             message = pet.name() + " is waiting for you. Hunger: " + pet.hunger() + " " + "💩".repeat(poops);
@@ -101,7 +116,7 @@ public class PetController {
         // 1. load the pet
         Pet pet = store.load();
         // 2. make a new Pet with lower hunger (never below 0)
-        Pet fed = pet.withHunger(Math.max(0, pet.hunger() - 30));
+        Pet fed = pet.withHunger(Math.max(0, pet.hunger() - FEED_AMOUNT));
         // 3. save it
         store.save(fed);
         // 4. return a message
@@ -122,49 +137,52 @@ public class PetController {
             return pages.page("🪦", "R.I.P. " + pet.name() + " 💔");
         }
 
-        // 2. pick how much hunger to add: 3 if asleep, 10 if awake
+        // Check the clock once so the whole tick uses the same answer
+        boolean asleep = isAsleep();
+
+        // 2. Pick how much hunger to add (less while asleep)
         int amount;
-        if (isAsleep()) {
-            amount = 3;
+        if (asleep) {
+            amount = ASLEEP_HUNGER;
         } else {
-            amount = 10;
+            amount = AWAKE_HUNGER;
         }
 
-        // 3. make a new Pet with the higher hunger (never above 100), save it
-        Pet ticked = pet.withHunger(Math.min(100, pet.hunger() + amount));
+        // 3. Raise the hunger (capped at MAX_HUNGER), and save it
+        Pet ticked = pet.withHunger(Math.min(MAX_HUNGER, pet.hunger() + amount));
         store.save(ticked);
 
         // 4. Poop while awake, a 1 in 3 chance each tick
         int randomPoop = (int) (Math.random() * 3);
-        if (!isAsleep() && randomPoop == 0) {
+        if (!asleep && randomPoop == 0) {
             store.addPoop();
         }
 
         // 5. Death: starved, or too much poop
-        if (ticked.hunger() == 100 || store.countPoop() > 5) {
+        if (ticked.hunger() == MAX_HUNGER || store.countPoop() > MAX_POOPS) {
             Pet dead = ticked.withAlive(false);
             store.save(dead);
-            pushover.send(ticked.name(), "Why me??? 😢 Tap to hatch a new egg.", baseUrl + "/hatch?key=" + key);
+            pushover.send(ticked.name(), "Why me??? 😢 Tap to hatch a new egg.", link("/hatch"));
             return pages.page("👻", ticked.name() + " died. 😢");
         }
 
         // 6. Notify: hungry
-        if (!isAsleep() && ticked.hunger() >= 70) {
-            pushover.send(ticked.name(), "I'm hungry, feed me! 🍽️", baseUrl + "/?key=" + key);
+        if (!asleep && ticked.hunger() >= HUNGRY_AT) {
+            pushover.send(ticked.name(), "I'm hungry, feed me! 🍽️", link("/"));
         }
 
         // 7. Notify: messy
-        if (!isAsleep() && store.countPoop() >= 3) {
-            pushover.send(ticked.name(), "I made a mess... 💩 Tap to clean.", baseUrl + "/?key=" + key);
+        if (!asleep && store.countPoop() >= MESSY_AT) {
+            pushover.send(ticked.name(), "I made a mess... 💩 Tap to clean.", link("/"));
         }
 
         // 8. return a message showing how Pixel feels
         String mood;
-        if (isAsleep()) {
+        if (asleep) {
             mood = "Zzz... dreaming of snacks 😴";
-        } else if (ticked.hunger() >= 70) {
+        } else if (ticked.hunger() >= HUNGRY_AT) {
             mood = "I'm STARVING 😫";
-        } else if (ticked.hunger() >= 40) {
+        } else if (ticked.hunger() >= PECKISH_AT) {
             mood = "I'm getting peckish...";
         } else {
             mood = "I'm full and happy 😊";
